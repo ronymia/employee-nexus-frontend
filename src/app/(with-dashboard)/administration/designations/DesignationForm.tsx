@@ -7,7 +7,7 @@ import {
   GET_DESIGNATIONS,
   UPDATE_DESIGNATION,
 } from "@/graphql/designation.api";
-import { IDesignationFormData } from "@/schemas/designation.schema";
+import { IDesignationFormData } from "@/schemas";
 import { IJobType } from "@/types/job-type.type";
 import { useMutation } from "@apollo/client/react";
 

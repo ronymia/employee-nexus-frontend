@@ -10,8 +10,7 @@ import {
 import { DELETE_WORK_SITES, GET_WORK_SITES } from "@/graphql/work-sites.api";
 import usePermissionGuard from "@/guards/usePermissionGuard";
 import usePopupOption from "@/hooks/usePopupOption";
-import { TableActionType, TableColumnType } from "@/types";
-import { IWorkSite } from "@/types/work-sites.type";
+import { TableActionType, TableColumnType, IWorkSite } from "@/types";
 import { useMutation, useQuery } from "@apollo/client/react";
 import { useState } from "react";
 import { PiPlusCircle } from "react-icons/pi";
