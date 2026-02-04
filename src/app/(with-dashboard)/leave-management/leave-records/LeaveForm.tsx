@@ -11,6 +11,7 @@ import EmployeeSelect from "@/components/input-fields/EmployeeSelect";
 import LeaveTypeSelect from "@/components/input-fields/LeaveTypeSelect";
 import { useFormContext, useWatch } from "react-hook-form";
 import {
+  IEmployeeCalendarDataResponse,
   ILeave,
   ILeaveBalanceData,
   ILeaveBalanceResponse,
@@ -734,30 +735,8 @@ function LeaveFormFields({
 
   const leaveBalance = balanceData?.leaveBalance?.data;
 
-  // ==================== CALENDAR DATA INTERFACE ====================
-  interface IEmployeeCalendarData {
-    employeeCalendar: {
-      data: {
-        attendances: {
-          date: string;
-          status: string;
-        }[];
-        holidays: {
-          startDate: string;
-          name: string;
-        }[];
-        leaves: {
-          id: number;
-          startDate: string;
-          endDate?: string;
-          status: string;
-        }[];
-      };
-    };
-  }
-
   // ==================== CALENDAR QUERY ====================
-  const { data: calendarData } = useQuery<IEmployeeCalendarData>(
+  const { data: calendarData } = useQuery<IEmployeeCalendarDataResponse>(
     GET_EMPLOYEE_CALENDAR,
     {
       variables: {
