@@ -473,14 +473,16 @@ export default function OwnerDashboard() {
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
               dataKey="date"
-              tickFormatter={(value) =>
-                customFormatDate(value, FORMAT_PRESETS.SHORT_DATE)
+              tickFormatter={(value: any) =>
+                customFormatDate(value ? String(value) : undefined, FORMAT_PRESETS.SHORT_DATE)
               }
               style={{ fontSize: "12px" }}
             />
             <YAxis style={{ fontSize: "12px" }} />
             <Tooltip
-              labelFormatter={(value) => customFormatDate(value)}
+              labelFormatter={(value: any) =>
+                customFormatDate(value ? String(value) : undefined)
+              }
               contentStyle={{
                 borderRadius: "8px",
                 border: "1px solid #e5e7eb",
