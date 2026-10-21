@@ -45,7 +45,7 @@ export default function TodaysAttendanceCard({
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="text-lg font-semibold text-base-content">
-            Today's Attendance
+            Check-in Workstation
           </h3>
           <p className="text-xs text-base-content/60">
             Todays Total: {attendance.workingHours || "00:00:00"}

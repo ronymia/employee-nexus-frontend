@@ -3,12 +3,11 @@
 import { useQuery } from "@apollo/client/react";
 import { EMPLOYEE_DASHBOARD } from "@/graphql";
 import { IEmployeeDashboardResponse } from "@/types/dashboard.type";
-import { MOCK_EMPLOYEE_DASHBOARD_DATA } from "./mock-data";
+import CustomLoading from "@/components/loader/CustomLoading";
 
 // Components
-// import WelcomeBanner from "./components/WelcomeBanner";
+import WelcomeBanner from "./components/WelcomeBanner";
 import QuickStatsGrid from "./components/QuickStatsGrid";
-// import TodaysAttendanceCard from "./components/TodaysAttendanceCard";
 import TodaysAttendanceCardV2 from "./components/TodaysAttendanceCardV2";
 import LeaveBalanceCard from "./components/LeaveBalanceCard";
 import RecentAttendance from "./components/RecentAttendance";
@@ -17,15 +16,17 @@ import PayrollSummary from "./components/PayrollSummary";
 import DashboardNotifications from "./components/DashboardNotifications";
 
 export default function EmployeeDashboard() {
-  const { data } = useQuery<{
+  const { data, loading } = useQuery<{
     employeeDashboard: IEmployeeDashboardResponse;
   }>(EMPLOYEE_DASHBOARD, {
-    // skip: true, // Skip query to use mock data
+    fetchPolicy: "cache-and-network",
   });
 
-  // Use mock data for development or fallback
-  const dashboardData =
-    data?.employeeDashboard?.data || MOCK_EMPLOYEE_DASHBOARD_DATA.data;
+  const dashboardData = data?.employeeDashboard?.data;
+
+  if (loading && !dashboardData) {
+    return <CustomLoading />;
+  }
 
   if (!dashboardData) {
     return (
@@ -36,7 +37,7 @@ export default function EmployeeDashboard() {
   }
 
   const {
-    // personalInfo,
+    personalInfo,
     attendanceSummary,
     leaveSummary,
     payrollSummary,
@@ -45,9 +46,9 @@ export default function EmployeeDashboard() {
   } = dashboardData;
 
   return (
-    <div className="w-full space-y-6 p-4 md:p-6">
-      {/* 1. Welcome Banner */}
-      {/* <WelcomeBanner personalInfo={personalInfo} /> */}
+    <div className="w-full space-y-6 p-4 md:p-6 max-w-7xl mx-auto">
+      {/* 1. Top Welcome Banner */}
+      <WelcomeBanner personalInfo={personalInfo} />
 
       {/* 2. Quick Stats Grid */}
       <QuickStatsGrid
@@ -57,10 +58,9 @@ export default function EmployeeDashboard() {
         payrollSummary={payrollSummary}
       />
 
-      {/* 3. Attendance & Leave (Equal Height Row) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full items-stretch">
+      {/* 3. Redesigned Attendance Check In / Out & Leave Balance (Equal Height Row) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         <div className="h-full">
-          {/* <TodaysAttendanceCard attendance={attendanceSummary.today} /> */}
           <TodaysAttendanceCardV2 />
         </div>
         <div className="h-full">
@@ -71,14 +71,20 @@ export default function EmployeeDashboard() {
       {/* 4. Recent Attendance History */}
       <RecentAttendance recentAttendance={attendanceSummary.recentAttendance} />
 
-      {/* 5. Tasks & Payroll */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <TaskOverview taskOverview={taskOverview} />
-        <PayrollSummary payrollSummary={payrollSummary} />
+      {/* 5. Projects & Compensation */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <div className="h-full">
+          <TaskOverview taskOverview={taskOverview} />
+        </div>
+        <div className="h-full">
+          <PayrollSummary payrollSummary={payrollSummary} />
+        </div>
       </div>
 
       {/* 6. Notifications */}
-      <DashboardNotifications notifications={notifications} />
+      {notifications?.recent && notifications.recent.length > 0 && (
+        <DashboardNotifications notifications={notifications} />
+      )}
     </div>
   );
 }

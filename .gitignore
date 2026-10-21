@@ -35,6 +35,19 @@ yarn-error.log*
 # vercel
 .vercel
 
+# IDEs and editors
+/.idea
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.sublime-workspace
+
+# Temporary / proofs
+*-proof.png
+attendance-preview.html
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

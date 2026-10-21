@@ -59,6 +59,16 @@ export default function Sidebar({
       subMenus: [],
     },
     {
+      Icon: PiClock,
+      label: menuNames.todays_workstation,
+      path: "/my-activities/today-attendance",
+      show:
+        userRole === "employee" ||
+        userRole === "manager" ||
+        userRole === "admin",
+      subMenus: [],
+    },
+    {
       Icon: IoNotificationsOutline,
       label: menuNames.notifications,
       path: "/notifications",

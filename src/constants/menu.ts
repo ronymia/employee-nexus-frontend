@@ -1,5 +1,6 @@
 export const menuNames = {
   dashboard: "Dashboard",
+  todays_workstation: "Today's Workstation",
   notifications: "Notifications",
   profile: "My Profile",
   payslips: "My Payslips",

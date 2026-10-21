@@ -1,22 +1,63 @@
 "use client";
 
-import { useState, useEffect } from "react";
-
-import { IoPlay, IoPause } from "react-icons/io5";
+import { useState, useEffect, useMemo } from "react";
+import { IoPlay, IoPause, IoTimeOutline, IoBriefcaseOutline, IoLocationOutline } from "react-icons/io5";
+import { HiOutlineCheckCircle, HiOutlineClock } from "react-icons/hi2";
 import CustomTextareaField from "@/components/form/input/CustomTextareaField";
-import ProfileWelcomeCard from "./ProfileWelcomeCard";
 import EmployeeProjectSelect from "@/components/input-fields/EmployeeProjectSelect";
-import useAppStore from "@/hooks/useAppStore";
 import EmployeeWorkSiteSelect from "@/components/input-fields/EmployeeWorkSiteSelect";
+import useAppStore from "@/hooks/useAppStore";
 import CustomForm from "@/components/form/CustomForm";
-import {
-  usePunchInMutation,
-  usePunchOut,
-} from "@/graphql/punchIn-punchOut.api";
+import { usePunchInMutation, usePunchOut } from "@/graphql/punchIn-punchOut.api";
 import { useQuery } from "@apollo/client/react";
 import { gql } from "@apollo/client";
+import { motion } from "motion/react";
+import toast from "react-hot-toast";
 
-// Mock types/interfaces for the snippet
+const GET_TODAY_ATTENDANCE = gql`
+  query GetTodayAttendance {
+    getTodayAttendance {
+      message
+      statusCode
+      success
+      data {
+        id
+        userId
+        date
+        scheduleMinutes
+        totalMinutes
+        breakMinutes
+        status
+        createdAt
+        updatedAt
+        punchRecords {
+          id
+          attendanceId
+          projectId
+          workSiteId
+          punchIn
+          punchOut
+          notes
+          project {
+            id
+            name
+          }
+          workSite {
+            id
+            name
+          }
+        }
+      }
+    }
+  }
+`;
+
+const formatSecondsToHHMMSS = (totalSeconds: number): string => {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+};
 
 export default function TodaysAttendanceCardV2() {
   const user = useAppStore((state) => state.user);
@@ -25,439 +66,396 @@ export default function TodaysAttendanceCardV2() {
 
   const loading = punchInLoading || punchOutLoading;
 
-  // State for live clock and metrics
-  const [elapsedTime, setElapsedTime] = useState("00:00:00");
-  const [liveTodaysTotal, setLiveTodaysTotal] = useState("00:00:00");
-  const [liveRemaining, setLiveRemaining] = useState("00:00:00");
-  const [liveOvertime, setLiveOvertime] = useState("00:00:00");
-  const [isEarlyCheckout, setIsEarlyCheckout] = useState(true);
+  // Real-time wall clock
+  const [currentDateTime, setCurrentDateTime] = useState<Date>(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentDateTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const isUnScheduled = false;
-  const isGettingData = false;
-  const noteReq = false;
-
-  // GraphQL query for today's attendance
-  const GET_TODAY_ATTENDANCE = gql`
-    query GetTodayAttendance {
-      getTodayAttendance {
-        message
-        statusCode
-        success
-        data {
-          id
-          userId
-          date
-          scheduleMinutes
-          totalMinutes
-          breakMinutes
-          status
-          createdAt
-          updatedAt
-          user {
-            id
-            email
-            profile {
-              fullName
-            }
-          }
-          punchRecords {
-            id
-            attendanceId
-            projectId
-            workSiteId
-            punchIn
-            punchOut
-            breakStart
-            breakEnd
-            workMinutes
-            breakMinutes
-            punchInIp
-            punchOutIp
-            punchInLat
-            punchInLng
-            punchOutLat
-            punchOutLng
-            punchInDevice
-            punchOutDevice
-            notes
-            createdAt
-            updatedAt
-          }
-        }
-      }
-    }
-  `;
-
-  const getTodayPunchInRecords = useQuery<any>(GET_TODAY_ATTENDANCE);
-
-  const attendanceDataForCheck =
-    getTodayPunchInRecords.data?.getTodayAttendance?.data;
-  const activePunchRecord = attendanceDataForCheck?.punchRecords?.find(
-    (record: any) => record.punchIn && !record.punchOut,
+  // Fetch today's attendance
+  const { data: attendanceResult, refetch, loading: attendanceLoading } = useQuery<any>(
+    GET_TODAY_ATTENDANCE,
+    { fetchPolicy: "cache-and-network" },
   );
 
-  const checkedIn = !!activePunchRecord;
+  const attendanceData = attendanceResult?.getTodayAttendance?.data;
+  const punchRecordsList = attendanceData?.punchRecords || [];
 
-  // console.log({ punchRecords: getTodayPunchInRecords.data });
+  const activePunchRecord = useMemo(() => {
+    return punchRecordsList.find((record: any) => record.punchIn && !record.punchOut);
+  }, [punchRecordsList]);
 
-  // Helper function to convert minutes to HH:MM:SS
-  const minutesToTime = (minutes: number): string => {
-    const hours = Math.floor(minutes / 60);
-    const mins = Math.floor(minutes % 60);
-    const secs = Math.floor((minutes * 60) % 60);
-    return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  };
+  const isCheckedIn = !!activePunchRecord;
 
-  // Get attendance data for calculations
-  const attendanceData = getTodayPunchInRecords.data?.getTodayAttendance?.data;
+  // Live Elapsed Time & Totals
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isEarlyCheckout, setIsEarlyCheckout] = useState(false);
 
-  // Initialize punchRecords object
-  const punchRecords = {
-    nowTime: new Date().toLocaleDateString("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    }),
-    todaysTotal: liveTodaysTotal,
-    totalInThisCheckIn: elapsedTime,
-    todaysScheduledTotal: minutesToTime(attendanceData?.scheduleMinutes || 0),
-    totalRemaining: liveRemaining,
-    totalOverTime: liveOvertime,
-  };
-
-  // Calculate elapsed time and live metrics from punch-in
   useEffect(() => {
-    const attendanceData =
-      getTodayPunchInRecords.data?.getTodayAttendance?.data;
-    const activePunchRecord = attendanceData?.punchRecords?.find(
-      (record: any) => record.punchIn && !record.punchOut,
-    );
-
-    if (!activePunchRecord?.punchIn || !attendanceData) {
-      setElapsedTime("00:00:00");
-      setLiveTodaysTotal(minutesToTime(attendanceData?.totalMinutes || 0));
+    if (!activePunchRecord?.punchIn) {
+      setElapsedSeconds(0);
       setIsEarlyCheckout(false);
-
-      const scheduleMinutes = attendanceData?.scheduleMinutes || 0;
-      const totalMinutes = attendanceData?.totalMinutes || 0;
-      const remainingMinutes = scheduleMinutes - totalMinutes;
-
-      if (remainingMinutes > 0) {
-        setLiveRemaining(minutesToTime(remainingMinutes));
-        setLiveOvertime("00:00:00");
-      } else {
-        setLiveRemaining("00:00:00");
-        setLiveOvertime(minutesToTime(Math.abs(remainingMinutes)));
-      }
       return;
     }
 
-    const calculateLiveMetrics = () => {
-      const punchInTime = new Date(activePunchRecord.punchIn).getTime();
-      const now = Date.now();
-      const elapsedMs = now - punchInTime;
-      const elapsedMinutes = elapsedMs / (1000 * 60);
-
-      // Calculate elapsed time for current punch
-      const hours = Math.floor(elapsedMs / (1000 * 60 * 60));
-      const minutes = Math.floor((elapsedMs % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((elapsedMs % (1000 * 60)) / 1000);
-      const elapsedTimeStr = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-
-      // 1-minute restriction check
-      if (elapsedMs < 60 * 1000) {
-        setIsEarlyCheckout(true);
-      } else {
-        setIsEarlyCheckout(false);
-      }
-
-      // Calculate live total (API totalMinutes + current elapsed minutes)
-      const totalMinutesFromAPI = attendanceData.totalMinutes || 0;
-      const liveTotalMinutes = totalMinutesFromAPI + elapsedMinutes;
-      const scheduleMinutes = attendanceData.scheduleMinutes || 0;
-
-      // Calculate live remaining/overtime
-      const remainingMinutes = scheduleMinutes - liveTotalMinutes;
-
-      setElapsedTime(elapsedTimeStr);
-      setLiveTodaysTotal(minutesToTime(liveTotalMinutes));
-
-      if (remainingMinutes > 0) {
-        setLiveRemaining(minutesToTime(remainingMinutes));
-        setLiveOvertime("00:00:00");
-      } else {
-        setLiveRemaining("00:00:00");
-        setLiveOvertime(minutesToTime(Math.abs(remainingMinutes)));
-      }
+    const updateTimer = () => {
+      const punchInMs = new Date(activePunchRecord.punchIn).getTime();
+      const diffSeconds = Math.max(0, Math.floor((Date.now() - punchInMs) / 1000));
+      setElapsedSeconds(diffSeconds);
+      setIsEarlyCheckout(diffSeconds < 60);
     };
 
-    // Update immediately
-    calculateLiveMetrics();
-
-    // Update every second
-    const interval = setInterval(() => {
-      calculateLiveMetrics();
-    }, 1000);
-
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [getTodayPunchInRecords.data]);
+  }, [activePunchRecord]);
 
-  const handleSubmit = async (data: any) => {
+  // Calculations
+  const scheduledMinutes = attendanceData?.scheduleMinutes || 480; // default 8 hours (480 mins)
+  const scheduledSeconds = scheduledMinutes * 60;
+
+  // Previous completed punches total minutes
+  const completedPunchMinutes = useMemo(() => {
+    return punchRecordsList
+      .filter((r: any) => r.punchIn && r.punchOut)
+      .reduce((sum: number, r: any) => {
+        const inMs = new Date(r.punchIn).getTime();
+        const outMs = new Date(r.punchOut).getTime();
+        return sum + Math.max(0, Math.floor((outMs - inMs) / 60000));
+      }, 0);
+  }, [punchRecordsList]);
+
+  const totalWorkedSeconds = completedPunchMinutes * 60 + elapsedSeconds;
+  const remainingSeconds = Math.max(0, scheduledSeconds - totalWorkedSeconds);
+  const overtimeSeconds = Math.max(0, totalWorkedSeconds - scheduledSeconds);
+
+  // Shift completion percentage
+  const shiftProgressPercent = Math.min(
+    100,
+    Math.round((totalWorkedSeconds / scheduledSeconds) * 100),
+  );
+
+  const handlePunchAction = async (formData: any) => {
     try {
-      if (checkedIn) {
-        // Handle Punch Out
+      if (isCheckedIn) {
+        // Punch Out
         const res = await punchOut({
           variables: {
             input: {
               punchId: Number(activePunchRecord.id),
-              punchOutIp: "1",
+              punchOutIp: "127.0.0.1",
               punchOutLat: 0,
               punchOutLng: 0,
               punchOutDevice: "web",
-              notes: data.note,
+              notes: formData.note || "",
             },
           },
         });
-        if (res.data?.punchOut?.statusCode === 200) {
-          getTodayPunchInRecords.refetch();
+
+        if (res.data?.punchOut?.success || res.data?.punchOut?.statusCode === 200) {
+          toast.success("Successfully clocked out! Great work today.");
+          await refetch();
+        } else {
+          toast.error(res.data?.punchOut?.message || "Failed to clock out");
         }
       } else {
-        // Handle Punch In
+        // Punch In
+        if (!formData.project_id || !formData.work_location) {
+          toast.error("Please select both a Work Site and a Project to clock in.");
+          return;
+        }
+
         const res = await punchIn({
           variables: {
             punchInInput: {
-              projectId: Number(data.project_id),
-              workSiteId: Number(data.work_location),
-              punchInIp: "1",
+              projectId: Number(formData.project_id),
+              workSiteId: Number(formData.work_location),
+              punchInIp: "127.0.0.1",
               punchInLat: 0,
               punchInLng: 0,
               punchInDevice: "web",
             },
           },
         });
-        if (res.data?.punchIn?.statusCode === 200) {
-          getTodayPunchInRecords.refetch();
+
+        if (res.data?.punchIn?.success || res.data?.punchIn?.statusCode === 200) {
+          toast.success("Successfully clocked in! Have a productive shift.");
+          await refetch();
+        } else {
+          toast.error(res.data?.punchIn?.message || "Failed to clock in");
         }
       }
-    } catch (error) {
-      console.log("error", error);
+    } catch (err: any) {
+      console.error("Punch action error:", err);
+      toast.error(err?.message || "An unexpected error occurred. Please try again.");
     }
   };
 
   return (
-    <div className="flex flex-col gap-6 h-full">
-      {/* Profile Welcome Card */}
-      <ProfileWelcomeCard />
+    <div className="bg-base-200/50 backdrop-blur-sm rounded-2xl border border-base-300 shadow-sm p-6 flex flex-col justify-between h-full">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-base-300">
+        <div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                isCheckedIn
+                  ? "bg-success/15 text-success border border-success/30"
+                  : "bg-base-300 text-base-content/70 border border-base-300"
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isCheckedIn ? "bg-success animate-pulse" : "bg-base-content/40"
+                }`}
+              />
+              {isCheckedIn ? "Active • Clocked In" : "Not Clocked In"}
+            </span>
+            <span className="text-xs text-base-content/50">•</span>
+            <span className="text-xs font-medium text-base-content/70">
+              Shift: {Math.floor(scheduledMinutes / 60)}h 00m
+            </span>
+          </div>
+          <h2 className="text-xl font-bold text-base-content mt-2 flex items-center gap-2">
+            <IoTimeOutline className="text-primary text-2xl" />
+            Check-in Workstation
+          </h2>
+        </div>
 
-      {/* Attendance Form */}
-      <CustomForm submitHandler={handleSubmit}>
-        <div className="bg-white rounded-xl shadow-md p-6 border border-gray-100 flex flex-col flex-1">
-          {isGettingData ? (
-            <div className={`flex flex-col w-full`}>
-              {/* SKELETON LOADER */}
-              <div className={`flex justify-between items-center`}>
-                <div
-                  className={`bg-gray-200 animate-pulse py-3 px-10 mt-1 w-36 rounded-[5px]`}
-                ></div>
-                <div
-                  className={`bg-gray-200 animate-pulse py-2 px-10 mt-1 w-32 rounded-[5px]`}
-                ></div>
+        {/* Live Date and Time */}
+        <div className="text-right flex flex-col sm:items-end">
+          <div className="text-sm font-semibold text-base-content font-mono">
+            {currentDateTime.toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              hour12: true,
+            })}
+          </div>
+          <div className="text-xs text-base-content/60">
+            {currentDateTime.toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Clock & Metric Hero */}
+      <div className="my-5 p-5 rounded-xl bg-gradient-to-br from-base-100 to-base-200 border border-base-300/80 shadow-xs">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+          {/* Active Timer Display */}
+          <div className="text-center sm:text-left">
+            <p className="text-xs font-semibold uppercase tracking-wider text-base-content/60 mb-1 flex items-center gap-1 justify-center sm:justify-start">
+              <HiOutlineClock className="text-sm" />
+              {isCheckedIn ? "Current Session Duration" : "Today's Total Worked"}
+            </p>
+            <div className="text-4xl md:text-5xl font-extrabold font-mono tracking-tight text-base-content">
+              {isCheckedIn ? formatSecondsToHHMMSS(elapsedSeconds) : formatSecondsToHHMMSS(totalWorkedSeconds)}
+            </div>
+          </div>
+
+          {/* Shift Goal Progress Ring / Bar */}
+          <div className="w-full sm:w-48 flex flex-col gap-1.5">
+            <div className="flex justify-between text-xs font-medium text-base-content/70">
+              <span>Shift Progress</span>
+              <span className="font-semibold text-primary">{shiftProgressPercent}%</span>
+            </div>
+            <div className="w-full bg-base-300 h-2.5 rounded-full overflow-hidden">
+              <motion.div
+                className="bg-primary h-full rounded-full"
+                initial={{ width: 0 }}
+                animate={{ width: `${shiftProgressPercent}%` }}
+                transition={{ duration: 0.5 }}
+              />
+            </div>
+            <div className="flex justify-between text-[11px] text-base-content/50">
+              <span>0h</span>
+              <span>Goal: {Math.floor(scheduledMinutes / 60)}h</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Metrics Row */}
+        <div className="grid grid-cols-3 gap-3 pt-4 mt-4 border-t border-base-300/60 text-center">
+          <div className="p-2 rounded-lg bg-base-200/50">
+            <span className="block text-[11px] text-base-content/60 font-medium">Today's Total</span>
+            <span className="text-sm font-bold font-mono text-base-content">
+              {formatSecondsToHHMMSS(totalWorkedSeconds)}
+            </span>
+          </div>
+
+          <div className="p-2 rounded-lg bg-base-200/50">
+            <span className="block text-[11px] text-base-content/60 font-medium">Scheduled</span>
+            <span className="text-sm font-bold font-mono text-base-content">
+              {formatSecondsToHHMMSS(scheduledSeconds)}
+            </span>
+          </div>
+
+          <div className="p-2 rounded-lg bg-base-200/50">
+            <span className="block text-[11px] text-base-content/60 font-medium">
+              {overtimeSeconds > 0 ? "Overtime" : "Remaining"}
+            </span>
+            <span
+              className={`text-sm font-bold font-mono ${
+                overtimeSeconds > 0 ? "text-success" : "text-base-content"
+              }`}
+            >
+              {overtimeSeconds > 0
+                ? `+${formatSecondsToHHMMSS(overtimeSeconds)}`
+                : formatSecondsToHHMMSS(remainingSeconds)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Dynamic Form Area */}
+      <CustomForm
+        submitHandler={handlePunchAction}
+        defaultValues={{ work_location: 1, project_id: 1 }}
+        className="space-y-4"
+      >
+        {!isCheckedIn ? (
+          /* Check In Configuration */
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-base-content/70 flex items-center gap-1 mb-1.5">
+                  <IoLocationOutline className="text-primary" />
+                  Work Site Location <span className="text-error">*</span>
+                </label>
+                <EmployeeWorkSiteSelect
+                  dataAuto="work_location_select"
+                  name="work_location"
+                  label=""
+                  required={true}
+                  placeholder="Select Work Site"
+                  query={{ userId: user?.id }}
+                />
               </div>
-              <div
-                className={`bg-gray-200 animate-pulse py-2 px-10 mt-1 w-32 rounded-[5px]`}
-              ></div>
-              <div
-                className={`flex mt-2 flex-col justify-center items-center w-full`}
-              >
-                <div
-                  className={`bg-gray-200 my-t animate-pulse py-20 w-full  rounded-md`}
-                ></div>
-              </div>
-              <div className={`flex justify-between items-center w-full mt-4`}>
-                <div
-                  className={` bottom-0 w-1/4 bg-gray-200 animate-pulse h-10 rounded-[5px]`}
-                ></div>
-                <div
-                  className={` bottom-0 w-1/4 bg-gray-200 animate-pulse h-10 rounded-[5px]`}
-                ></div>
+
+              <div>
+                <label className="text-xs font-semibold text-base-content/70 flex items-center gap-1 mb-1.5">
+                  <IoBriefcaseOutline className="text-primary" />
+                  Assigned Project <span className="text-error">*</span>
+                </label>
+                <EmployeeProjectSelect
+                  dataAuto="project_select"
+                  name="project_id"
+                  label=""
+                  required={true}
+                  placeholder="Select Project"
+                  query={{ userId: user?.id }}
+                />
               </div>
             </div>
-          ) : (
-            <>
-              {/* TITLE AND TIME  */}
-              <div className={`flex justify-between items-center `}>
-                <h1 className={`text-lg block font-semibold`}>
-                  Today&apos;s Attendance
-                </h1>
-                <div
-                  data-auto={`todays-attendance-time-dashboard`}
-                  className={` text-xs font-bold `}
-                >
-                  {punchRecords?.nowTime}
-                </div>
-              </div>
 
-              {/* TODAYS TOTAL  */}
-              <div
-                data-auto={`todays-attendance-total-dashboard`}
-                className={`text-sm`}
-              >
-                Todays Total: {punchRecords?.todaysTotal}
-              </div>
-
-              {/* MAIN AREA  */}
-              <div
-                className={`w-full min-h-[160px] h-auto max-h-[400px] mt-2 rounded-md bg-primary-content p-2`}
-              >
-                <div>
-                  <div className={`flex justify-between items-center pb-2`}>
-                    {/* THIS CLOCK IN TIMER  */}
-                    <div>
-                      <span
-                        data-auto={`todays-attendance-total-in-this-clock-dashboard`}
-                        className={`font-bold text-2xl`}
-                      >
-                        {punchRecords?.totalInThisCheckIn}
-                      </span>
-                    </div>
-
-                    {/* CLOCK IN AND CLOCK OUT BUTTONS  */}
-                    <div>
-                      {/* CLOCK IN  */}
-                      {!checkedIn ? (
-                        <button
-                          data-auto={`todays-attendance-clock-in-button-dashboard`}
-                          type="submit"
-                          disabled={loading} // Simplified
-                          className={`flex w-34 rounded-md relative btn btn-success text-base-300 btn-sm items-center gap-2`}
-                        >
-                          {loading ? <span>Loading...</span> : <IoPlay />}
-                          <span className={`z-10`}>Check In</span>
-                        </button>
-                      ) : (
-                        <div
-                          className="tooltip tooltip-bottom"
-                          data-tip={
-                            isEarlyCheckout
-                              ? "As per system policy, you cannot check out within 1 minute of checking in."
-                              : ""
-                          }
-                        >
-                          <button
-                            data-auto={`todays-attendance-clock-out-button-dashboard`}
-                            className={`flex rounded-md items-center w-34 text-base-300 relative btn btn-error btn-sm gap-2 ${
-                              isEarlyCheckout ? "btn-disabled opacity-50" : ""
-                            }`}
-                            disabled={loading || isEarlyCheckout}
-                            type="submit"
-                          >
-                            {loading ? (
-                              <span>Loading...</span>
-                            ) : (
-                              <IoPause className={`text-lg`} />
-                            )}
-                            <span className={`z-10 `}>Checkout</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* FIELDS  */}
-                {!checkedIn ? (
-                  <div className={`grid h-20 grid-cols-1 gap-1 w-full`}>
-                    <EmployeeWorkSiteSelect
-                      dataAuto="work_location_select"
-                      name="work_location"
-                      label=""
-                      required={true}
-                      placeholder="Select Work Sites*"
-                      query={{
-                        userId: user?.id,
-                      }}
-                    />
-
-                    <EmployeeProjectSelect
-                      dataAuto="project_select"
-                      name="project_id"
-                      label=""
-                      required={true}
-                      placeholder="Select project*"
-                      query={{
-                        userId: user?.id,
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className={`flex flex-col gap-2 w-full`}>
-                    <EmployeeProjectSelect
-                      dataAuto="project_select"
-                      name="project_id"
-                      label=""
-                      required={true}
-                      placeholder="Select project*"
-                      query={{
-                        userId: user?.id,
-                      }}
-                    />
-                    <CustomTextareaField
-                      dataAuto="note_textarea"
-                      name="note" // Adjusted name
-                      required={isUnScheduled || noteReq}
-                      placeholder={`Note ${
-                        isUnScheduled || noteReq ? "(required)" : "(optional)"
-                      }`}
-                      rows={2}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {!isUnScheduled && (
-                <div
-                  className={`bottom-0 w-full py-1 flex justify-start items-center gap-2 font-semibold mt-2`}
-                >
-                  <div className={`w-1/2`}>
-                    <h4>Scheduled</h4>
-                    <span
-                      data-auto={`todays-attendance-remaining-time-dashboard`}
-                    >
-                      {punchRecords?.todaysScheduledTotal}
-                    </span>
-                  </div>
-
-                  <div
-                    className={`w-[2.1px] block bg-primary-content h-full py-5`}
-                  ></div>
-
-                  {punchRecords?.totalOverTime === "00:00:00" ? (
-                    <div className={`w-1/2 text-right`}>
-                      <h4>Remaining</h4>
-                      <span
-                        data-auto={`todays-attendance-remaining-time-dashboard`}
-                      >
-                        {punchRecords?.totalRemaining}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className={`w-1/2 text-right text-green-500`}>
-                      <h4>Extra</h4>
-                      <span data-auto={`todays-attendance-overtime-dashboard`}>
-                        {punchRecords?.totalOverTime}
-                      </span>
-                    </div>
-                  )}
-                </div>
+            {/* Clock In Submit Button */}
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.99 }}
+              type="submit"
+              disabled={loading || attendanceLoading}
+              className="btn btn-success w-full rounded-xl text-white font-semibold text-base shadow-sm gap-2 h-11 cursor-pointer"
+            >
+              {loading ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : (
+                <IoPlay className="text-xl" />
               )}
-            </>
-          )}
-        </div>
+              <span>Clock In Now</span>
+            </motion.button>
+          </div>
+        ) : (
+          /* Clocked In - Status & Checkout Form */
+          <div className="space-y-3">
+            {/* Active Session Info Box */}
+            <div className="p-3.5 rounded-xl bg-success/5 border border-success/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <span className="text-xs font-semibold text-success flex items-center gap-1">
+                  <HiOutlineCheckCircle /> Currently Working On
+                </span>
+                <p className="text-sm font-bold text-base-content">
+                  {activePunchRecord?.project?.name || "Assigned Project"}
+                </p>
+                <p className="text-xs text-base-content/60 flex items-center gap-1">
+                  <IoLocationOutline className="text-primary" />
+                  {activePunchRecord?.workSite?.name || "Main Office"} • Clocked in at{" "}
+                  {activePunchRecord?.punchIn
+                    ? new Date(activePunchRecord.punchIn).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: true,
+                      })
+                    : "Recently"}
+                </p>
+              </div>
+            </div>
+
+            {/* Note Textarea */}
+            <div>
+              <label className="text-xs font-semibold text-base-content/70 block mb-1">
+                Checkout Notes / Summary (Optional)
+              </label>
+              <CustomTextareaField
+                dataAuto="note_textarea"
+                name="note"
+                placeholder="What did you accomplish in this session?"
+                rows={2}
+              />
+            </div>
+
+            {/* Clock Out Submit Button */}
+            <div
+              className={`w-full ${isEarlyCheckout ? "tooltip tooltip-top w-full" : ""}`}
+              data-tip={
+                isEarlyCheckout
+                  ? "As per policy, checkout is enabled after 1 minute of clocking in."
+                  : ""
+              }
+            >
+              <motion.button
+                whileHover={!isEarlyCheckout && !loading ? { scale: 1.01 } : {}}
+                whileTap={!isEarlyCheckout && !loading ? { scale: 0.99 } : {}}
+                type="submit"
+                disabled={loading || isEarlyCheckout}
+                className={`btn btn-error w-full rounded-xl text-white font-semibold text-base shadow-sm gap-2 h-11 cursor-pointer ${
+                  isEarlyCheckout ? "btn-disabled opacity-60 cursor-not-allowed" : ""
+                }`}
+              >
+                {loading ? (
+                  <span className="loading loading-spinner loading-sm" />
+                ) : (
+                  <>
+                    <IoPause className="text-xl" />
+                    {!isEarlyCheckout && (
+                      <span className="relative flex h-2 w-2 mr-1">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                      </span>
+                    )}
+                    <span>{isEarlyCheckout ? "Clock Out (Wait 1 min)" : "Clock Out"}</span>
+                  </>
+                )}
+              </motion.button>
+            </div>
+          </div>
+        )}
       </CustomForm>
+
+      {/* Direct Link to Dedicated Attendance Page */}
+      <div className="mt-4 pt-3 border-t border-base-200 flex items-center justify-between text-xs">
+        <span className="text-base-content/60">Need to see all check-in/out records?</span>
+        <a
+          href="/my-activities/today-attendance"
+          className="text-primary hover:underline font-semibold flex items-center gap-1"
+        >
+          View Today&apos;s Workstation &amp; History &rarr;
+        </a>
+      </div>
     </div>
   );
 }

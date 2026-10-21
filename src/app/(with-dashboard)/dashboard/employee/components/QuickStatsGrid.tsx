@@ -25,56 +25,68 @@ export default function QuickStatsGrid({
   leaveSummary,
   payrollSummary,
 }: IQuickStatsGridProps) {
+  const totalLeaveDays =
+    leaveSummary.availableLeaves?.reduce(
+      (acc, leave) => acc + (leave.remaining || 0),
+      0,
+    ) || 0;
+
+  const netSalaryFormatted =
+    payrollSummary?.currentMonth?.netPay >= 1000
+      ? `$${(payrollSummary.currentMonth.netPay / 1000).toFixed(1)}K`
+      : `$${payrollSummary?.currentMonth?.netPay || 0}`;
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <Link
         href="/my-activities/attendance-request"
-        className="block transition-transform hover:scale-[1.02]"
+        className="block transition-transform duration-200 hover:scale-[1.02]"
       >
         <QuickStatCard
           title="Attendance Rate"
           value={`${attendanceSummary.thisMonth.attendanceRate}%`}
-          subtitle="This Month"
+          subtitle={`${attendanceSummary.thisMonth.totalPresent} Present Days This Month`}
           icon={<HiOutlineCheckCircle className="text-2xl" />}
-          gradient="from-green-500 to-emerald-400"
+          gradient="from-emerald-500 to-teal-400"
         />
       </Link>
-      <Link href="#" className="block transition-transform hover:scale-[1.02]">
+
+      <Link
+        href="/projects"
+        className="block transition-transform duration-200 hover:scale-[1.02]"
+      >
         <QuickStatCard
-          title="Tasks in Progress"
-          value={taskOverview.inProgress}
-          subtitle={`${taskOverview.assigned} Total Assigned`}
+          title="Assigned Projects"
+          value={taskOverview.inProgress || taskOverview.assigned || 0}
+          subtitle={`${taskOverview.assigned || 0} Active Project Involvements`}
           icon={<HiOutlineClipboardList className="text-2xl" />}
-          gradient="from-blue-500 to-cyan-400"
+          gradient="from-blue-500 to-indigo-400"
         />
       </Link>
+
       <Link
         href="/my-activities/leave-request"
-        className="block transition-transform hover:scale-[1.02]"
+        className="block transition-transform duration-200 hover:scale-[1.02]"
       >
         <QuickStatCard
           title="Leave Balance"
-          value={
-            leaveSummary.availableLeaves?.reduce(
-              (acc, leave) => acc + leave.remaining,
-              0,
-            ) || 0
-          }
-          subtitle={`Annual Leave`}
+          value={`${totalLeaveDays} Days`}
+          subtitle="Available Annual & Sick Quota"
           icon={<HiOutlineCalendar className="text-2xl" />}
           gradient="from-purple-500 to-pink-400"
         />
       </Link>
+
       <Link
-        href="/payroll-management/payslips"
-        className="block transition-transform hover:scale-[1.02]"
+        href="/payslips"
+        className="block transition-transform duration-200 hover:scale-[1.02]"
       >
         <QuickStatCard
-          title="Net Salary"
-          value={`$${(payrollSummary.currentMonth.netPay / 1000).toFixed(1)}K`}
-          subtitle={payrollSummary.currentMonth.status}
+          title="Current Net Salary"
+          value={netSalaryFormatted}
+          subtitle={`Status: ${payrollSummary.currentMonth.status || "PROCESSING"}`}
           icon={<HiOutlineCurrencyDollar className="text-2xl" />}
-          gradient="from-orange-500 to-yellow-400"
+          gradient="from-amber-500 to-orange-400"
         />
       </Link>
     </div>
@@ -98,24 +110,21 @@ function QuickStatCard({
   gradient,
 }: IQuickStatCardProps) {
   return (
-    <div className="relative overflow-hidden rounded-xl shadow-md border border-gray-100">
-      <div
-        className={`absolute inset-0 bg-linear-to-br ${gradient} opacity-10`}
-      ></div>
-      <div className="relative p-6 bg-white/80 backdrop-blur-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex-1">
-            <p className="text-sm text-base-content/70 mb-1">{title}</p>
-            <h3 className="text-3xl font-bold text-base-content mb-1">
-              {value}
-            </h3>
-            <p className="text-xs text-base-content/60">{subtitle}</p>
-          </div>
-          <div
-            className={`bg-linear-to-br ${gradient} p-3 rounded-lg text-white`}
-          >
-            {icon}
-          </div>
+    <div className="relative overflow-hidden rounded-2xl bg-base-200/50 border border-base-300 shadow-xs hover:shadow-md transition-all duration-200 p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-semibold text-base-content/60 uppercase tracking-wider mb-1 truncate">
+            {title}
+          </p>
+          <h3 className="text-2xl md:text-3xl font-extrabold text-base-content tracking-tight mb-1 truncate">
+            {value}
+          </h3>
+          <p className="text-xs text-base-content/60 truncate">{subtitle}</p>
+        </div>
+        <div
+          className={`bg-gradient-to-br ${gradient} p-3 rounded-xl text-white shadow-xs flex-shrink-0`}
+        >
+          {icon}
         </div>
       </div>
     </div>
