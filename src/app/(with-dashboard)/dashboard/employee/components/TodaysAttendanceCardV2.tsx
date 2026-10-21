@@ -139,6 +139,11 @@ export default function TodaysAttendanceCardV2() {
   const handlePunchAction = async (formData: any) => {
     try {
       if (isCheckedIn) {
+        if (!formData.note?.trim()) {
+          toast.error("Checkout note is required to clock out.");
+          return;
+        }
+
         // Punch Out
         const res = await punchOut({
           variables: {
@@ -148,7 +153,7 @@ export default function TodaysAttendanceCardV2() {
               punchOutLat: 0,
               punchOutLng: 0,
               punchOutDevice: "web",
-              notes: formData.note || "",
+              notes: formData.note.trim(),
             },
           },
         });
@@ -315,7 +320,6 @@ export default function TodaysAttendanceCardV2() {
       {/* Dynamic Form Area */}
       <CustomForm
         submitHandler={handlePunchAction}
-        defaultValues={{ work_location: 1, project_id: 1 }}
         className="space-y-4"
       >
         {!isCheckedIn ? (
@@ -398,13 +402,14 @@ export default function TodaysAttendanceCardV2() {
             {/* Note Textarea */}
             <div>
               <label className="text-xs font-semibold text-base-content/70 block mb-1">
-                Checkout Notes / Summary (Optional)
+                Checkout Notes <span className="text-error">*</span>
               </label>
               <CustomTextareaField
                 dataAuto="note_textarea"
                 name="note"
-                placeholder="What did you accomplish in this session?"
+                placeholder="Required: What did you accomplish in this session?"
                 rows={2}
+                required={true}
               />
             </div>
 

@@ -29,13 +29,13 @@ import useAuthGuard from "@/hooks/useAuthGuard";
 import useAppStore from "@/hooks/useAppStore";
 import AttendanceStatusBadge from "@/components/ui/AttendanceStatusBadge";
 import AttendanceRecord from "@/app/(with-dashboard)/attendance-management/attendance/components/AttendanceRecord";
+import CustomForm from "@/components/form/CustomForm";
+import EmployeeProjectSelect from "@/components/input-fields/EmployeeProjectSelect";
+import EmployeeWorkSiteSelect from "@/components/input-fields/EmployeeWorkSiteSelect";
+import CustomTextareaField from "@/components/form/input/CustomTextareaField";
 import { usePunchInMutation, usePunchOut } from "@/graphql/punchIn-punchOut.api";
 import { GET_ATTENDANCES } from "@/graphql/attendance.api";
-import { GET_ACTIVE_EMPLOYEE_WORK_SITES } from "@/graphql/employee-work-site.api";
-import { GET_USER_PROJECTS } from "@/graphql/project.api";
 import { IAttendance } from "@/types/attendance.type";
-import { IEmployeeWorkSite } from "@/types/employee-work-site.type";
-import { IUserProjectMember } from "@/types/project.type";
 import { minutesToHoursAndMinutes } from "@/utils/time.utils";
 import { customFormatDate } from "@/utils/date-format.utils";
 
@@ -105,13 +105,8 @@ export default function TodayAttendancePage() {
 
   // History filtering state
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("" );
   const [datePreset, setDatePreset] = useState<"all" | "week" | "month">("all");
-
-  // Workstation selection inputs
-  const [selectedWorkSiteId, setSelectedWorkSiteId] = useState<string>("");
-  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
-  const [sessionNote, setSessionNote] = useState<string>("");
 
   // ==================== GRAPHQL HOOKS ====================
   const {
@@ -139,61 +134,9 @@ export default function TodayAttendancePage() {
     fetchPolicy: "network-only",
   });
 
-  // Query assigned work sites
-  const { data: workSitesData } = useQuery<{
-    getActiveWorkSites: {
-      data: IEmployeeWorkSite[];
-    };
-  }>(GET_ACTIVE_EMPLOYEE_WORK_SITES, {
-    variables: { userId: Number(user?.id) },
-    skip: !user?.id,
-  });
-
-  // Query assigned user projects
-  const { data: projectsData } = useQuery<{
-    userProjects: {
-      data: IUserProjectMember[];
-    };
-  }>(GET_USER_PROJECTS, {
-    variables: { userId: Number(user?.id) },
-    skip: !user?.id,
-  });
-
   const { punchIn, loading: punchInLoading } = usePunchInMutation();
   const { punchOut, loading: punchOutLoading } = usePunchOut();
   const isPunching = punchInLoading || punchOutLoading;
-
-  // Resolve work site and project lists
-  const availableWorkSites = useMemo(() => {
-    return (
-      workSitesData?.getActiveWorkSites?.data?.map((item) => ({
-        id: String(item.workSite.id),
-        name: item.workSite.name,
-      })) || [{ id: "1", name: "Headquarters - New York" }]
-    );
-  }, [workSitesData]);
-
-  const availableProjects = useMemo(() => {
-    return (
-      projectsData?.userProjects?.data?.map((item) => ({
-        id: String(item.project.id),
-        name: item.project.name,
-      })) || [{ id: "1", name: "Nexus Core Redesign" }]
-    );
-  }, [projectsData]);
-
-  // Set default selections once loaded
-  useEffect(() => {
-    if (!selectedWorkSiteId && availableWorkSites.length > 0) {
-      setSelectedWorkSiteId(availableWorkSites[0].id);
-    }
-  }, [availableWorkSites, selectedWorkSiteId]);
-
-  useEffect(() => {
-    if (!selectedProjectId && availableProjects.length > 0) {
-      setSelectedProjectId(availableProjects[0].id);
-    }
-  }, [availableProjects, selectedProjectId]);
 
   // ==================== CLOCK & TICKER TIMERS ====================
   useEffect(() => {
@@ -256,12 +199,9 @@ export default function TodayAttendancePage() {
   const progressPercent = Math.min(100, Math.round((totalWorkedMinutesToday / scheduledMinutes) * 100));
 
   // ==================== PUNCH IN / OUT ACTIONS ====================
-  const handleClockInAction = async () => {
-    const siteId = Number(selectedWorkSiteId || availableWorkSites[0]?.id || 1);
-    const projId = Number(selectedProjectId || availableProjects[0]?.id || 1);
-
-    if (!siteId || !projId) {
-      toast.error("Please select a work location and project to clock in.");
+  const handleClockInAction = async (formData: any) => {
+    if (!formData.work_location || !formData.project_id) {
+      toast.error("Please select both a Work Site and a Project to clock in.");
       return;
     }
 
@@ -269,8 +209,8 @@ export default function TodayAttendancePage() {
       const res = await punchIn({
         variables: {
           punchInInput: {
-            projectId: projId,
-            workSiteId: siteId,
+            projectId: Number(formData.project_id),
+            workSiteId: Number(formData.work_location),
             punchInIp: "127.0.0.1",
             punchInLat: 0,
             punchInLng: 0,
@@ -281,7 +221,6 @@ export default function TodayAttendancePage() {
 
       if (res.data?.punchIn?.success || res.data?.punchIn?.statusCode === 200) {
         toast.success("Clocked in successfully! Have a great shift.");
-        setSessionNote("");
         await Promise.all([refetchToday(), refetchHistory()]);
       } else {
         toast.error(res.data?.punchIn?.message || "Failed to clock in");
@@ -291,9 +230,14 @@ export default function TodayAttendancePage() {
     }
   };
 
-  const handleClockOutAction = async () => {
+  const handleClockOutAction = async (formData: any) => {
     if (!activePunchRecord?.id) {
       toast.error("Active punch record not found");
+      return;
+    }
+
+    if (!formData.note || !formData.note.trim()) {
+      toast.error("Checkout note is required to clock out.");
       return;
     }
 
@@ -306,14 +250,13 @@ export default function TodayAttendancePage() {
             punchOutLat: 0,
             punchOutLng: 0,
             punchOutDevice: "web",
-            notes: sessionNote.trim() || undefined,
+            notes: formData.note.trim(),
           },
         },
       });
 
       if (res.data?.punchOut?.success || res.data?.punchOut?.statusCode === 200) {
         toast.success("Clocked out successfully! Great work today.");
-        setSessionNote("");
         await Promise.all([refetchToday(), refetchHistory()]);
       } else {
         toast.error(res.data?.punchOut?.message || "Failed to clock out");
@@ -524,7 +467,7 @@ export default function TodayAttendancePage() {
           {/* Punch Actions Form */}
           {!isCheckedIn ? (
             /* State: NOT CLOCKED IN */
-            <div className="space-y-4">
+            <CustomForm submitHandler={handleClockInAction} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5 min-w-0">
                   <label className="text-xs font-semibold text-base-content/70 flex items-center gap-1.5">
@@ -532,17 +475,14 @@ export default function TodayAttendancePage() {
                     <span>Work Site Location</span>
                     <span className="text-error">*</span>
                   </label>
-                  <select
-                    value={selectedWorkSiteId}
-                    onChange={(e) => setSelectedWorkSiteId(e.target.value)}
-                    className="select select-sm select-bordered w-full rounded-xl text-xs bg-base-100"
-                  >
-                    {availableWorkSites.map((site) => (
-                      <option key={site.id} value={site.id}>
-                        {site.name}
-                      </option>
-                    ))}
-                  </select>
+                  <EmployeeWorkSiteSelect
+                    dataAuto="work_location_select"
+                    name="work_location"
+                    label=""
+                    required={true}
+                    placeholder="Select Work Site"
+                    query={{ userId: Number(user?.id) }}
+                  />
                 </div>
 
                 <div className="space-y-1.5 min-w-0">
@@ -551,37 +491,22 @@ export default function TodayAttendancePage() {
                     <span>Assigned Project</span>
                     <span className="text-error">*</span>
                   </label>
-                  <select
-                    value={selectedProjectId}
-                    onChange={(e) => setSelectedProjectId(e.target.value)}
-                    className="select select-sm select-bordered w-full rounded-xl text-xs bg-base-100"
-                  >
-                    {availableProjects.map((proj) => (
-                      <option key={proj.id} value={proj.id}>
-                        {proj.name}
-                      </option>
-                    ))}
-                  </select>
+                  <EmployeeProjectSelect
+                    dataAuto="project_select"
+                    name="project_id"
+                    label=""
+                    required={true}
+                    placeholder="Select Project"
+                    query={{ userId: Number(user?.id) }}
+                  />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-base-content/70 flex items-center justify-between">
-                  <span>Session Notes (Optional)</span>
-                </label>
-                <textarea
-                  rows={2}
-                  value={sessionNote}
-                  onChange={(e) => setSessionNote(e.target.value)}
-                  placeholder="Optional: Add a brief note on your goals or tasks for this session..."
-                  className="textarea textarea-bordered textarea-sm w-full rounded-xl text-xs resize-none"
-                />
-              </div>
-
+              {/* Clock In Submit Button */}
               <motion.button
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.99 }}
-                onClick={handleClockInAction}
+                type="submit"
                 disabled={isPunching}
                 className="btn btn-primary w-full rounded-xl text-white font-semibold text-sm shadow-sm gap-2 h-11 cursor-pointer"
               >
@@ -592,10 +517,10 @@ export default function TodayAttendancePage() {
                 )}
                 <span>Clock In Now</span>
               </motion.button>
-            </div>
+            </CustomForm>
           ) : (
             /* State: CLOCKED IN */
-            <div className="space-y-4">
+            <CustomForm submitHandler={handleClockOutAction} className="space-y-4">
               <div className="p-4 rounded-xl bg-success/10 border border-success/20 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold text-success truncate">
@@ -618,16 +543,18 @@ export default function TodayAttendancePage() {
                 </div>
               </div>
 
+              {/* Checkout Notes - Required */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-base-content/70">
-                  Checkout Notes (Optional)
+                <label className="text-xs font-semibold text-base-content/70 flex items-center gap-1">
+                  <span>Checkout Notes</span>
+                  <span className="text-error">*</span>
                 </label>
-                <textarea
+                <CustomTextareaField
+                  dataAuto="checkout_note_textarea"
+                  name="note"
+                  placeholder="Required: Add checkout remarks, summary of accomplished tasks, or work notes..."
                   rows={2}
-                  value={sessionNote}
-                  onChange={(e) => setSessionNote(e.target.value)}
-                  placeholder="Optional: Add checkout remarks, summary of accomplished tasks, or break notes..."
-                  className="textarea textarea-bordered textarea-sm w-full rounded-xl text-xs resize-none"
+                  required={true}
                 />
               </div>
 
@@ -642,7 +569,7 @@ export default function TodayAttendancePage() {
                 <motion.button
                   whileHover={!isEarlyCheckout ? { scale: 1.01 } : {}}
                   whileTap={!isEarlyCheckout ? { scale: 0.99 } : {}}
-                  onClick={handleClockOutAction}
+                  type="submit"
                   disabled={isPunching || isEarlyCheckout}
                   className={`btn btn-error w-full rounded-xl text-white font-semibold text-sm shadow-sm gap-2 h-11 cursor-pointer ${
                     isEarlyCheckout ? "btn-disabled opacity-60 cursor-not-allowed" : ""
@@ -666,7 +593,7 @@ export default function TodayAttendancePage() {
                   )}
                 </motion.button>
               </div>
-            </div>
+            </CustomForm>
           )}
         </div>
 
