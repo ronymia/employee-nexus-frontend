@@ -83,6 +83,18 @@ function calculateWorkHours(punchIn: string, punchOut: string): number {
   return totalMinutes / 60;
 }
 
+/**
+ * Safely parse optional integer ID from form field value
+ */
+function parseOptionalInt(value: any): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "object") {
+    value = value.value ?? value.id;
+  }
+  const num = Number(value);
+  return isNaN(num) || num <= 0 ? null : num;
+}
+
 // ==================== TYPESCRIPT INTERFACES ====================
 
 /**
@@ -449,8 +461,8 @@ export default function AttendanceForm({
             : null;
 
           const punchData: any = {
-            projectId: record.projectId ? parseInt(record.projectId) : null,
-            workSiteId: record.workSiteId ? parseInt(record.workSiteId) : null,
+            projectId: parseOptionalInt(record.projectId),
+            workSiteId: parseOptionalInt(record.workSiteId),
             punchIn: punchInTime,
             punchOut: punchOutTime,
             // breakStart: punchInTime,
@@ -471,8 +483,8 @@ export default function AttendanceForm({
           if (record.id) {
             punchData.id = Number(record.id);
           }
-          if (record.attendanceId) {
-            punchData.attendanceId = Number(record.attendanceId);
+          if (record.attendanceId || attendance?.id) {
+            punchData.attendanceId = Number(record.attendanceId || attendance?.id);
           }
 
           return punchData;
@@ -524,9 +536,19 @@ export default function AttendanceForm({
       attendance?.punchRecords && attendance.punchRecords.length > 0
         ? attendance.punchRecords.map((record) => ({
             id: record?.id,
-            attendanceId: Number(record?.attendanceId),
-            projectId: record.projectId ? Number(record.projectId) : "",
-            workSiteId: record.workSiteId ? Number(record.workSiteId) : "",
+            attendanceId: Number(record?.attendanceId || attendance?.id),
+            projectId:
+              record.projectId != null
+                ? Number(record.projectId)
+                : record.project?.id
+                ? Number(record.project.id)
+                : "",
+            workSiteId:
+              record.workSiteId != null
+                ? Number(record.workSiteId)
+                : record.workSite?.id
+                ? Number(record.workSite.id)
+                : "",
             punchIn: record.punchIn
               ? dayjs.utc(record.punchIn).local().format("YYYY-MM-DDTHH:mm")
               : "",
