@@ -65,7 +65,10 @@ export default function AllUsersPage() {
   // ==================== GRAPHQL MUTATION: DELETE USER ====================
   const [deleteEmployee, deleteResult] = useMutation(DELETE_EMPLOYEE, {
     awaitRefetchQueries: true,
-    refetchQueries: [{ query: GET_USERS, variables: { query: {} } }],
+    refetchQueries: [
+      { query: GET_USERS, variables: { query: {} } },
+      { query: GET_USER_STATISTICS },
+    ],
   });
 
   // ==================== HANDLER: EDIT USER ====================
