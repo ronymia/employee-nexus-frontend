@@ -187,7 +187,6 @@ export default function GeolocationTab({
             <CustomInputField
               name="googleMapApiKey"
               type="text"
-              placeholder="AIzaSyDz4_lORmoUdOKmYle0iYEgnrhIV-pEzeQ"
               wrapperClassName="max-w-full"
             />
 
