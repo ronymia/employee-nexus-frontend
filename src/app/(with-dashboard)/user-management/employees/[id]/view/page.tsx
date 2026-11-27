@@ -1,17 +1,15 @@
-import { use } from "react";
-import { Metadata } from "next";
+"use client";
+
+import CustomLoading from "@/components/loader/CustomLoading";
 import UserView from "@/components/ui/user/view/UserView";
+import useRouteId from "@/hooks/useRouteId";
 
-export const metadata: Metadata = {
-  title: "Employee View | Employee Nexus",
-};
+export default function EmployeeProfilePage() {
+  const id = useRouteId("employees");
 
-export default function EmployeeProfilePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = use(params);
+  if (!id) {
+    return <CustomLoading />;
+  }
 
   return <UserView userId={Number(id)} />;
 }

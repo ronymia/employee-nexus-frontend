@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@apollo/client/react";
 import { useRouter } from "next/navigation";
+import useRouteId from "@/hooks/useRouteId";
 import {
   GET_PROJECT_BY_ID,
   UNASSIGN_PROJECT_MEMBER,
@@ -22,12 +23,8 @@ import CustomPopup from "@/components/modal/CustomPopup";
 import AssignProjectMemberForm from "./AssignProjectMemberForm";
 import useConfirmation from "@/hooks/useConfirmation";
 
-export default function ProjectViewPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = use(params);
+export default function ProjectViewPage() {
+  const id = useRouteId("projects");
   const router = useRouter();
   const { confirm } = useConfirmation();
 
@@ -43,6 +40,7 @@ export default function ProjectViewPage({
   // Fetch project details
   const { data, loading } = useQuery<IProjectResponse>(GET_PROJECT_BY_ID, {
     variables: { id: Number(id) },
+    skip: !id,
   });
 
   const [unassignMember, unassignResult] = useMutation(

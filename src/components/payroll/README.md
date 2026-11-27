@@ -73,7 +73,7 @@ import PayslipWrapper from "@/components/payroll/PayslipWrapper";
 
 ### Migration from Old Payslip
 
-The old HTML-based `Payslip.tsx` (backed up as `Payslip.tsx.backup`) has been replaced with the new PDF-based system to resolve pagination issues.
+The old HTML-based `Payslip.tsx` has been replaced with the new PDF-based system to resolve pagination issues.
 
 **Benefits of @react-pdf/renderer:**
 

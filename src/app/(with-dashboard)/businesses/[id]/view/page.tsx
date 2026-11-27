@@ -3,12 +3,12 @@
 import { lazy, Suspense, useMemo } from "react";
 import { useQuery } from "@apollo/client/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { use } from "react";
 
 import CustomTab from "@/components/ui/Tab/CustomTab";
 import CustomLoading from "@/components/loader/CustomLoading";
 import BusinessProfileCard from "@/app/(with-dashboard)/businesses/[id]/view/BusinessProfileCard";
 import { GET_BUSINESS_BY_ID } from "@/graphql/business.api";
+import useRouteId from "@/hooks/useRouteId";
 import { IBusiness } from "@/types";
 
 // ==================== LAZY LOADED COMPONENTS ====================
@@ -40,10 +40,10 @@ function TabLoadingFallback() {
 }
 
 // ==================== MAIN COMPONENT ====================
-export default function Page({ params }: { params: Promise<{ id: string }> }) {
+export default function Page() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { id } = use(params);
+  const id = useRouteId("businesses");
 
   // Get active tab from search params, default to "owner"
   const activeTab = searchParams.get("tab") || "owner";

@@ -1,6 +1,5 @@
 "use client";
 
-import { use } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { MdBusiness } from "react-icons/md";
@@ -12,6 +11,7 @@ import CustomForm from "@/components/form/CustomForm";
 import FormActionButton from "@/components/form/FormActionButton";
 import CustomInputField from "@/components/form/input/CustomInputField";
 import CustomLoading from "@/components/loader/CustomLoading";
+import useRouteId from "@/hooks/useRouteId";
 import {
   GET_BUSINESSES,
   GET_BUSINESS_BY_ID,
@@ -45,13 +45,9 @@ const sectionVariants = {
 };
 
 // ==================== MAIN COMPONENT ====================
-export default function BusinessUpdatePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function BusinessUpdatePage() {
   const router = useRouter();
-  const { id } = use(params);
+  const id = useRouteId("businesses");
   const businessId = Number(id);
 
   // ==================== GRAPHQL QUERIES ====================

@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@apollo/client/react";
-import { useParams } from "next/navigation";
+import useRouteId from "@/hooks/useRouteId";
 import CustomTable from "@/components/table/CustomTable";
 import CustomLoading from "@/components/loader/CustomLoading";
 import {
@@ -55,8 +55,7 @@ import {
 export default function PayrollCycleDetailPage() {
   const { hasPermission } = usePermissionGuard();
   const { confirm } = useConfirmation();
-  const params = useParams();
-  const cycleId = params.id as string;
+  const cycleId = useRouteId("payroll-cycles");
 
   const { popupOption, setPopupOption } = usePopupOption();
 
@@ -67,6 +66,7 @@ export default function PayrollCycleDetailPage() {
     refetch: refetchCycle,
   } = useQuery<IPayrollCycleResponse>(GET_PAYROLL_CYCLE_BY_ID, {
     variables: { id: Number(cycleId) },
+    skip: !cycleId,
   });
 
   // Fetch payroll items
@@ -84,6 +84,7 @@ export default function PayrollCycleDetailPage() {
         payrollCycleId: Number(cycleId),
       },
     },
+    skip: !cycleId,
   });
 
   const cycle = cycleData?.payrollCycleById?.data;

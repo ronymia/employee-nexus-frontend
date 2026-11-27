@@ -5,15 +5,15 @@ import { GET_WORK_SCHEDULE_BY_ID } from "@/graphql/work-schedules.api";
 import { IWorkSchedule } from "@/types";
 import { useQuery } from "@apollo/client/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { use } from "react";
+import useRouteId from "@/hooks/useRouteId";
 import WorkScheduleSchedules from "./tabs/WorkScheduleSchedules";
 import CustomLoading from "@/components/loader/CustomLoading";
 import WorkScheduleDetails from "./tabs/WorkScheduleDetails";
 
-export default function Page({ params }: { params: Promise<{ id: string }> }) {
+export default function Page() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { id } = use(params);
+  const id = useRouteId("work-schedules");
 
   // Get active tab from search params, default to "details"
   const activeTab = searchParams.get("tab") || "details";

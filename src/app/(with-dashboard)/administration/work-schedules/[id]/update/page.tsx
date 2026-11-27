@@ -1,11 +1,13 @@
-import WorkScheduleForm from "../../WorkScheduleForm";
-import { use } from "react";
+"use client";
 
-export default function UpdateWorkSchedulePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = use(params);
+import CustomLoading from "@/components/loader/CustomLoading";
+import useRouteId from "@/hooks/useRouteId";
+import WorkScheduleForm from "../../WorkScheduleForm";
+
+export default function UpdateWorkSchedulePage() {
+  const id = useRouteId("work-schedules");
+  if (!id) {
+    return <CustomLoading />;
+  }
   return <WorkScheduleForm id={Number(id)} />;
 }

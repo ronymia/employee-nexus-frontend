@@ -1,15 +1,14 @@
 "use client";
 
 import { useQuery } from "@apollo/client/react";
-import { useParams } from "next/navigation";
 import { GET_PAYROLL_ITEM_BY_ID } from "@/graphql/payroll-item.api";
 import CustomLoading from "@/components/loader/CustomLoading";
 import PayslipWrapper from "@/components/payroll/PayslipWrapper";
+import useRouteId from "@/hooks/useRouteId";
 import { IPayrollItem } from "@/types";
 
 export default function PayslipPage() {
-  const params = useParams();
-  const itemId = params.id as string;
+  const itemId = useRouteId("payroll-items");
 
   const { data, loading } = useQuery<{
     payrollItemById: {
@@ -17,11 +16,12 @@ export default function PayslipPage() {
     };
   }>(GET_PAYROLL_ITEM_BY_ID, {
     variables: { id: Number(itemId) },
+    skip: !itemId,
   });
 
   const item = data?.payrollItemById?.data;
 
-  if (loading) {
+  if (!itemId || loading) {
     return <CustomLoading />;
   }
 
