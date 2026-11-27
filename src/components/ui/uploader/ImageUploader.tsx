@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 interface IImageUploadProps {
   type?: "circular" | "square";
   defaultImage: string;
-  handleGetImage: (payload: File) => void;
+  handleGetImage: (payload: File) => void | Promise<void>;
   isLoading: boolean;
   size?: string;
   name?: string;
@@ -20,64 +20,48 @@ export default function ImageUploader({
   handleGetImage,
   // size = "128px",
 }: IImageUploadProps) {
-  const [image, setImage] = useState<string | null>(null);
+  const [image, setImage] = useState<string | null>(defaultImage || null);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
 
       // 1. Update local preview
-      setImage(URL.createObjectURL(file));
+      const previewUrl = URL.createObjectURL(file);
+      setImage(previewUrl);
 
       // 2. Pass it up
       handleGetImage(file);
+
+      // Allow selecting the same file again if needed
+      e.target.value = "";
     }
   };
 
   useEffect(() => {
-    if (defaultImage) {
-      setImage(defaultImage);
-    }
-
-    return () => {};
+    setImage(defaultImage || null);
   }, [defaultImage]);
 
-  /* ******************************
-
-  ******************************************/
+  useEffect(() => {
+    return () => {
+      if (image && image.startsWith("blob:")) {
+        URL.revokeObjectURL(image);
+      }
+    };
+  }, [image]);
 
   return (
     <div className={`flex flex-col justify-center items-center gap-4`}>
-      {/* Square Upload Box */}
-      {/* {type === "square" && (
-        <label
-          className={`flex flex-col items-center justify-center w-${size} h-${size} cursor-pointer border-2 border-dashed border-gray-300 rounded-lg hover:border-gray-400 transition-colors`}
-        >
-          {image ? (
-            <img
-              src={image}
-              alt="Uploaded"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <>
-              <span className="text-gray-500 text-2xl">+</span>
-              <span className="text-gray-500">Upload</span>
-            </>
-          )}
-          <input type="file" className="hidden" onChange={handleImageUpload} />
-        </label>
-      )} */}
-
       {/* Circular Upload Box */}
       {type === "circular" && (
         <label className="relative flex flex-col items-center justify-center w-32 h-32 cursor-pointer p-1 border-2 rounded-full group">
           <input
             type="file"
-            accept="image/png, image/jpeg"
+            accept="image/png, image/jpeg, image/gif, image/webp"
             className="hidden"
             onChange={handleImageUpload}
-            aria-label="Upload logo"
+            disabled={isLoading}
+            aria-label={`Upload ${name}`}
           />
 
           <img

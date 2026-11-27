@@ -7,6 +7,10 @@ import CustomSelect from "@/components/form/input/CustomSelect";
 import CustomTextareaField from "@/components/form/input/CustomTextareaField";
 import CustomDatePicker from "@/components/form/input/CustomDatePicker";
 import CustomFileUploader from "@/components/form/input/CustomFileUploader";
+import {
+  parseLeaveAttachments,
+  uploadLeaveAttachments,
+} from "@/utils/upload.utils";
 import EmployeeSelect from "@/components/input-fields/EmployeeSelect";
 import LeaveTypeSelect from "@/components/input-fields/LeaveTypeSelect";
 import { useFormContext, useWatch } from "react-hook-form";
@@ -512,9 +516,10 @@ function AttachmentsSection() {
       </h4>
       <CustomFileUploader
         name="attachments"
-        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.webp,.txt"
         dataAuto="attachments"
         multiple={true}
+        maxFiles={5}
       />
     </div>
   );
@@ -549,7 +554,6 @@ export default function LeaveForm({
   // ==================== LOCAL STATE ====================
   const [isPending, setIsPending] = useState(false);
   const token = useAppStore((state) => state.token);
-  const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL;
 
   // ==================== GRAPHQL MUTATIONS ====================
   const [createLeave] = useMutation(CREATE_LEAVE, {
@@ -567,48 +571,30 @@ export default function LeaveForm({
     ],
   });
 
-  // ==================== HELPER FUNCTIONS ====================
-  // UPLOAD ATTACHMENTS
-  const uploadAttachments = async (files: File[]): Promise<string[]> => {
-    const uploadPromises = files.map(async (file) => {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await fetch(
-        `${NEXT_PUBLIC_API_URL}/assets/upload-file`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error(`Failed to upload file: ${file.name}`);
-      }
-
-      const result = await response.json();
-      return result.imagePath;
-    });
-
-    return Promise.all(uploadPromises);
-  };
-
   // ==================== FORM SUBMISSION ====================
   const handleSubmit = async (data: any) => {
     try {
       setIsPending(true);
 
-      // HANDLE FILE UPLOAD
-      let attachmentPaths: string[] = [];
-      if (data.attachments && data.attachments instanceof File) {
-        const newFiles: File[] = [data.attachments];
-        if (newFiles.length > 0) {
-          attachmentPaths = await uploadAttachments(newFiles);
-        }
-      }
+      // HANDLE FILE UPLOAD (supports both single and multiple attachments)
+      const rawAttachments = Array.isArray(data.attachments)
+        ? data.attachments
+        : data.attachments
+          ? [data.attachments]
+          : [];
+      const existingPaths = rawAttachments.filter(
+        (item: unknown): item is string =>
+          typeof item === "string" && item.trim() !== "",
+      );
+      const newFiles = rawAttachments.filter(
+        (item: unknown): item is File => item instanceof File,
+      );
+
+      const uploadedPaths =
+        newFiles.length > 0
+          ? await uploadLeaveAttachments(newFiles, token)
+          : [];
+      const attachmentPaths = [...existingPaths, ...uploadedPaths];
 
       // FORMAT DATES TO ISO 8601 (UTC)
       const startDate = formatDateForAPI(data.startDate);
@@ -628,7 +614,9 @@ export default function LeaveForm({
         attachments:
           attachmentPaths.length > 0
             ? JSON.stringify(attachmentPaths)
-            : leave?.attachments || undefined,
+            : actionType === "update"
+              ? JSON.stringify([])
+              : undefined,
         notes: data.notes || undefined,
       };
 
@@ -680,7 +668,7 @@ export default function LeaveForm({
     endDate: leave?.endDate
       ? customFormatDate(leave.endDate, FORMAT_PRESETS.INPUT_DATE)
       : "",
-    attachments: leave?.attachments ? JSON.parse(leave.attachments)?.at(0) : [],
+    attachments: parseLeaveAttachments(leave?.attachments),
     notes: leave?.notes || "",
   };
 

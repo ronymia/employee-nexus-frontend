@@ -1,6 +1,6 @@
 import { Controller, useFormContext } from "react-hook-form";
 import { getErrorMessageByPropertyName } from "@/utils/schema-validator";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IoCloudUploadSharp } from "react-icons/io5";
 import { RxCross2 } from "react-icons/rx";
 import FieldLabel from "./components/FieldLabel";
@@ -16,6 +16,105 @@ interface ICustomFileUploaderProps {
   labelClassName?: string;
   wrapperClassName?: string;
   multiple?: boolean;
+  maxFiles?: number;
+}
+
+type FileOrPath = File | string;
+
+const isImagePath = (path: string): boolean => {
+  const cleanPath = path.split("?")[0].toLowerCase();
+  return /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(cleanPath);
+};
+
+const isPdfPath = (path: string): boolean => {
+  const cleanPath = path.split("?")[0].toLowerCase();
+  return cleanPath.endsWith(".pdf");
+};
+
+const resolvePathUrl = (path: string): string => {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+  return `${apiUrl}${path}`;
+};
+
+const getItemDisplayName = (item: FileOrPath): string => {
+  if (item instanceof File) return item.name;
+  const withoutQuery = item.split("?")[0];
+  return withoutQuery.split("/").pop() || item;
+};
+
+function FilePreviewCard({
+  item,
+  onRemove,
+  disabled,
+}: {
+  item: FileOrPath;
+  onRemove: () => void;
+  disabled: boolean;
+}) {
+  const objectUrl = useMemo(() => {
+    if (item instanceof File && item.type.startsWith("image/")) {
+      return URL.createObjectURL(item);
+    }
+    return null;
+  }, [item]);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [objectUrl]);
+
+  const isFile = item instanceof File;
+  const isImg = isFile ? item.type.startsWith("image/") : isImagePath(item);
+  const isPdf = isFile ? item.type === "application/pdf" : isPdfPath(item);
+  const previewSrc = isFile ? objectUrl : resolvePathUrl(item);
+  const displayName = getItemDisplayName(item);
+
+  return (
+    <div className="flex flex-col items-center relative">
+      <div className="relative w-[100px] h-[100px] shadow-md rounded-xl group flex justify-center items-center overflow-hidden bg-base-100 border border-base-300">
+        {isImg && previewSrc ? (
+          <img
+            src={previewSrc}
+            alt={displayName}
+            className="h-full w-full object-cover rounded-xl"
+          />
+        ) : isPdf ? (
+          <div className="flex flex-col items-center">
+            <span className="text-2xl">📄</span>
+            <span className="text-xs mt-1">PDF</span>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center">
+            <span className="text-2xl">📎</span>
+            <span className="text-xs mt-1">File</span>
+          </div>
+        )}
+
+        {!disabled && (
+          <button
+            type="button"
+            className="absolute top-1 right-1 hover:scale-110 duration-200 flex justify-center items-center bg-error w-6 h-6 rounded-full overflow-hidden shadow-md cursor-pointer"
+            onClick={onRemove}
+            title="Remove file"
+          >
+            <RxCross2 className="text-base-300 text-xs" />
+          </button>
+        )}
+      </div>
+      <span
+        className="text-xs text-gray-600 mt-1 max-w-[100px] truncate"
+        title={displayName}
+      >
+        {displayName}
+      </span>
+    </div>
+  );
 }
 
 export default function CustomFileUploader({
@@ -28,7 +127,8 @@ export default function CustomFileUploader({
   accept = ".png,.jpg,.jpeg,.pdf",
   labelClassName = "",
   wrapperClassName = "",
-  // multiple = false,
+  multiple = false,
+  maxFiles = 5,
 }: ICustomFileUploaderProps) {
   const {
     control,
@@ -61,54 +161,67 @@ export default function CustomFileUploader({
         name={name}
         render={({ field }) => {
           const value = field.value;
-          const file: File | null = value instanceof File ? value : null;
-          const existingImagePath: string | null =
-            typeof value === "string" ? value : null;
+
+          const items: FileOrPath[] = multiple
+            ? Array.isArray(value)
+              ? value.filter(
+                  (v): v is FileOrPath =>
+                    v instanceof File ||
+                    (typeof v === "string" && v.trim() !== ""),
+                )
+              : value instanceof File ||
+                  (typeof value === "string" && value.trim() !== "")
+                ? [value]
+                : []
+            : value instanceof File ||
+                (typeof value === "string" && value.trim() !== "")
+              ? [value]
+              : [];
 
           // HANDLE ON CHANGE
           const handleOnChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-            const selectedFile = e.target.files?.[0] || null;
-            field.onChange(selectedFile);
+            const selectedFiles = Array.from(e.target.files || []);
+            e.target.value = "";
+            if (selectedFiles.length === 0) return;
+
+            if (multiple) {
+              const combined = [...items, ...selectedFiles].slice(0, maxFiles);
+              field.onChange(combined);
+            } else {
+              field.onChange(selectedFiles[0] || null);
+            }
           };
 
           // HANDLE ON DROP
           const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
             e.preventDefault();
             e.stopPropagation();
-            const droppedFile = e.dataTransfer.files?.[0] || null;
-            field.onChange(droppedFile);
             setDragOver(false);
+            if (disabled) return;
+
+            const droppedFiles = Array.from(e.dataTransfer.files || []);
+            if (droppedFiles.length === 0) return;
+
+            if (multiple) {
+              const combined = [...items, ...droppedFiles].slice(0, maxFiles);
+              field.onChange(combined);
+            } else {
+              field.onChange(droppedFiles[0] || null);
+            }
           };
 
           // HANDLE FILE REMOVE
-          const handleFileRemove = () => {
-            field.onChange(null);
-          };
-
-          const getFileType = (file: File) => {
-            const mime = file.type;
-            if (mime.startsWith("image/")) return "image";
-            if (mime === "application/pdf") return "pdf";
-            return "unknown";
-          };
-
-          const getImagePreviewUrl = () => {
-            if (file) {
-              return URL.createObjectURL(file);
+          const handleFileRemove = (index: number) => {
+            if (multiple) {
+              const next = items.filter((_, i) => i !== index);
+              field.onChange(next);
+            } else {
+              field.onChange(null);
             }
-            if (existingImagePath) {
-              const apiUrl =
-                process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-              // Handle both absolute paths and relative paths
-              if (existingImagePath.startsWith("http")) {
-                return existingImagePath;
-              }
-              return `${apiUrl}${existingImagePath}`;
-            }
-            return null;
           };
 
-          const hasFile = file || existingImagePath;
+          const hasFiles = items.length > 0;
+          const canAddMore = multiple && items.length < maxFiles && !disabled;
 
           return (
             <div
@@ -135,76 +248,66 @@ export default function CustomFileUploader({
                   className="hidden"
                   type="file"
                   accept={accept}
+                  multiple={multiple}
                   disabled={disabled}
                 />
 
-                {!hasFile ? (
+                {!hasFiles ? (
                   /* EMPTY STATE */
                   <>
                     <IoCloudUploadSharp className="text-3xl text-gray-600 mb-2" />
                     <span className="text-sm md:text-md font-semibold text-center text-gray-600 mb-1">
-                      Choose a file or drag & drop it here
+                      {multiple
+                        ? "Choose files or drag & drop them here"
+                        : "Choose a file or drag & drop it here"}
                     </span>
                     <span className="text-xs font-light text-center text-gray-600 mb-4">
-                      {`Allowed ${accept} files`}
+                      {`Allowed ${accept} files${
+                        multiple ? ` (up to ${maxFiles} files)` : ""
+                      }`}
                     </span>
                     <label
                       htmlFor={`file-input-${name}`}
                       className="border mt-2 px-4 py-2 rounded-md border-gray-500 text-gray-600 cursor-pointer hover:bg-gray-50 transition-colors"
                     >
-                      Browse File
+                      {multiple ? "Browse Files" : "Browse File"}
                     </label>
                   </>
                 ) : (
                   /* FILE DISPLAY */
-                  <div className="flex flex-col items-center relative">
-                    <div className="relative w-[200px] sm:w-[100px] h-[200px] sm:h-[100px] shadow-md rounded-xl group flex justify-center items-center overflow-hidden">
-                      {file && getFileType(file) === "image" && (
-                        <img
-                          src={getImagePreviewUrl() || ""}
-                          alt={file.name}
-                          className="h-full w-full object-cover rounded-xl"
+                  <div className="flex flex-col items-center gap-3 w-full">
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                      {items.map((item, index) => (
+                        <FilePreviewCard
+                          key={
+                            item instanceof File
+                              ? `${item.name}-${item.size}-${index}`
+                              : `${item}-${index}`
+                          }
+                          item={item}
+                          onRemove={() => handleFileRemove(index)}
+                          disabled={disabled}
                         />
-                      )}
-                      {existingImagePath && !file && (
-                        <img
-                          src={getImagePreviewUrl() || ""}
-                          alt="Existing"
-                          className="h-full w-full object-cover rounded-xl"
-                        />
-                      )}
-                      {file && getFileType(file) === "pdf" && (
-                        <div className="flex flex-col items-center">
-                          <span className="text-2xl">📄</span>
-                          <span className="text-xs mt-1">PDF</span>
-                        </div>
-                      )}
-                      {file && getFileType(file) === "unknown" && (
-                        <div className="flex flex-col items-center">
-                          <span className="text-2xl">📎</span>
-                          <span className="text-xs mt-1">File</span>
-                        </div>
-                      )}
-
-                      {/* REMOVE BUTTON */}
-                      <button
-                        type="button"
-                        className="absolute -top-2 -right-2 hover:scale-125 duration-200 flex justify-center items-center bg-error w-7 h-7 rounded-full overflow-hidden shadow-md"
-                        onClick={handleFileRemove}
-                      >
-                        <RxCross2 className="text-base-300 text-sm" />
-                      </button>
+                      ))}
                     </div>
-                    <span className="text-xs text-gray-600 mt-1 max-w-[100px] truncate">
-                      {file ? file.name : existingImagePath?.split("/").pop()}
-                    </span>
-                    {/* CHANGE IMAGE BUTTON */}
-                    <label
-                      htmlFor={`file-input-${name}`}
-                      className="text-xs text-primary cursor-pointer hover:underline mt-2"
-                    >
-                      Change Image
-                    </label>
+
+                    {!multiple && !disabled && (
+                      <label
+                        htmlFor={`file-input-${name}`}
+                        className="text-xs text-primary cursor-pointer hover:underline"
+                      >
+                        Change File
+                      </label>
+                    )}
+
+                    {canAddMore && (
+                      <label
+                        htmlFor={`file-input-${name}`}
+                        className="text-xs text-primary cursor-pointer hover:underline"
+                      >
+                        {`Add More Files (${items.length}/${maxFiles})`}
+                      </label>
+                    )}
                   </div>
                 )}
               </div>

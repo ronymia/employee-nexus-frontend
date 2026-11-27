@@ -33,6 +33,11 @@ import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import useAppStore from "@/hooks/useAppStore";
 import { motion, AnimatePresence } from "motion/react";
 import { PiClock, PiHandPalmBold } from "react-icons/pi";
+import {
+  parseLeaveAttachments,
+  uploadLeaveAttachments,
+} from "@/utils/upload.utils";
+import { showToast } from "@/components/ui/CustomToast";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
@@ -346,52 +351,32 @@ export default function LeaveRequestForm({
   const [isPending, setIsPending] = useState(false);
   const token = useAppStore((state) => state.token);
   const user = useAppStore((state) => state.user);
-  const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL;
-
   const [requestLeave] = useMutation(LEAVE_REQUEST);
   const [updateLeave] = useMutation(UPDATE_LEAVE);
-
-  // Upload attachments function
-  const uploadAttachments = async (files: File[]): Promise<string[]> => {
-    const uploadPromises = files.map(async (file) => {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await fetch(
-        `${NEXT_PUBLIC_API_URL}/assets/upload-file`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error(`Failed to upload file: ${file.name}`);
-      }
-
-      const result = await response.json();
-      return result.imagePath;
-    });
-
-    return Promise.all(uploadPromises);
-  };
 
   const handleSubmit = async (data: any) => {
     try {
       setIsPending(true);
 
-      // Handle file upload
-      let attachmentPaths: string[] = [];
-      if (data.attachments && data.attachments instanceof File) {
-        const newFiles: File[] = [data.attachments];
+      // Handle file upload (supports both single and multiple attachments)
+      const rawAttachments = Array.isArray(data.attachments)
+        ? data.attachments
+        : data.attachments
+          ? [data.attachments]
+          : [];
+      const existingPaths = rawAttachments.filter(
+        (item: unknown): item is string =>
+          typeof item === "string" && item.trim() !== "",
+      );
+      const newFiles = rawAttachments.filter(
+        (item: unknown): item is File => item instanceof File,
+      );
 
-        if (newFiles.length > 0) {
-          attachmentPaths = await uploadAttachments(newFiles);
-        }
-      }
+      const uploadedPaths =
+        newFiles.length > 0
+          ? await uploadLeaveAttachments(newFiles, token)
+          : [];
+      const attachmentPaths = [...existingPaths, ...uploadedPaths];
 
       // Format dates to ISO 8601 UTC
       const startDate = dayjs(data.startDate, "DD-MM-YYYY")
@@ -412,7 +397,9 @@ export default function LeaveRequestForm({
         attachments:
           attachmentPaths.length > 0
             ? JSON.stringify(attachmentPaths)
-            : leave?.attachments || undefined,
+            : actionType === "update"
+              ? JSON.stringify([])
+              : undefined,
         notes: data.notes || undefined,
       };
 
@@ -432,8 +419,12 @@ export default function LeaveRequestForm({
 
       refetch?.();
       onClose();
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error submitting leave:", error);
+      showToast.error(
+        "Error",
+        error?.message || `Failed to ${actionType} leave request`,
+      );
     } finally {
       setIsPending(false);
     }
@@ -447,7 +438,7 @@ export default function LeaveRequestForm({
       ? dayjs(leave.startDate).format("DD-MM-YYYY")
       : "",
     endDate: leave?.endDate ? dayjs(leave.endDate).format("DD-MM-YYYY") : "",
-    attachments: leave?.attachments ? JSON.parse(leave.attachments)?.at(0) : [],
+    attachments: parseLeaveAttachments(leave?.attachments),
     notes: leave?.notes || "",
   };
 
@@ -704,9 +695,10 @@ function LeaveFormFields({ leave }: { leave?: ILeave }) {
             </h4>
             <CustomFileUploader
               name="attachments"
-              accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.webp,.txt"
               dataAuto="attachments"
               multiple={true}
+              maxFiles={5}
             />
           </div>
 

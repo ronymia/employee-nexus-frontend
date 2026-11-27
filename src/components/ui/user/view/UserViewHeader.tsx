@@ -1,84 +1,87 @@
 "use client";
 
+import { useState } from "react";
 import dayjs from "dayjs";
 import ImageUploader from "../../uploader/ImageUploader";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import { IUser } from "@/types";
+import { useMutation } from "@apollo/client/react";
+import { GET_MY_PROFILE, UPDATE_PROFILE } from "@/graphql/profile.api";
+import { GET_EMPLOYEE_BY_ID } from "@/graphql/employee.api";
+import useAppStore from "@/hooks/useAppStore";
+import { uploadProfilePicture } from "@/utils/upload.utils";
+import { showToast } from "@/components/ui/CustomToast";
+
 dayjs.extend(customParseFormat);
+
 interface ProfileHeaderProps {
   user: IUser;
-  // workSchedule?: {
-  //   today: {
-  //     scheduled: number;
-  //     worked: number;
-  //     overtime: number;
-  //     leave: number;
-  //   };
-  //   week: {
-  //     scheduled: number;
-  //     worked: number;
-  //     overtime: number;
-  //     leave: number;
-  //   };
-  //   month: {
-  //     scheduled: number;
-  //     worked: number;
-  //     overtime: number;
-  //     leave: number;
-  //   };
-  // };
 }
 
-export default function ProfileHeader({
-  user,
-}: // workSchedule,
-ProfileHeaderProps) {
-  console.log({ user });
+export default function ProfileHeader({ user }: ProfileHeaderProps) {
+  const token = useAppStore((state) => state.token);
+  const currentUser = useAppStore((state) => state.user);
+  const setUser = useAppStore((state) => state.setUser);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploaderKey, setUploaderKey] = useState(0);
 
-  // Default mock data
-  // const defaultEmployee = {
-  //   fullName: "Mr Saadman Galib",
-  //   employmentType: "Full-Time",
-  //   designation: "Frontend Developer",
-  //   employeeId: "WS-0010",
-  //   joiningDate: "07 Jul 2025",
-  //   updatedAt: "02 October, 2025",
-  //   phone: "01741082804",
-  //   email: "saadmangalib@gmail.com",
-  //   dateOfBirth: "07 Jul 2011",
-  //   department: "Frontend Developer",
-  //   gender: "Male",
-  // };
+  const [updateProfile, { loading: isUpdatingProfile }] = useMutation(
+    UPDATE_PROFILE,
+    {
+      awaitRefetchQueries: true,
+      refetchQueries: [
+        { query: GET_EMPLOYEE_BY_ID, variables: { id: Number(user?.id) } },
+        ...(Number(currentUser?.id) === Number(user?.id)
+          ? [{ query: GET_MY_PROFILE }]
+          : []),
+      ],
+    },
+  );
 
-  // const defaultWorkSchedule = {
-  //   today: { scheduled: 7.98, worked: 6.5, overtime: 0, leave: 0 },
-  //   week: { scheduled: 47.88, worked: 40, overtime: 2, leave: 0 },
-  //   month: { scheduled: 207.48, worked: 180, overtime: 5, leave: 8 },
-  // };
+  const handleProfilePictureUpload = async (file: File) => {
+    if (!file || !user?.id) return;
+
+    try {
+      setIsUploading(true);
+      const profilePicturePath = await uploadProfilePicture(file, token);
+
+      await updateProfile({
+        variables: {
+          updateProfileInput: {
+            userId: Number(user.id),
+            profilePicture: profilePicturePath,
+          },
+        },
+      });
+
+      if (Number(currentUser?.id) === Number(user.id) && currentUser) {
+        setUser({
+          ...currentUser,
+          profile: {
+            ...currentUser.profile,
+            profilePicture: profilePicturePath,
+          },
+        });
+      }
+
+      showToast.success(
+        "Updated!",
+        "Profile picture has been updated successfully",
+      );
+    } catch (error: any) {
+      console.error("Profile picture upload error:", error);
+      // Revert local preview on failure
+      setUploaderKey((prev) => prev + 1);
+      showToast.error(
+        "Upload Failed",
+        error?.message || "Failed to upload profile picture",
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const emp = user;
-  // const schedule = defaultWorkSchedule;
-
-  // const chartData = [
-  //   {
-  //     period: "Today",
-  //     worked: schedule.today.worked,
-  //     overtime: schedule.today.overtime,
-  //     leave: schedule.today.leave,
-  //   },
-  //   {
-  //     period: "Week",
-  //     worked: schedule.week.worked,
-  //     overtime: schedule.week.overtime,
-  //     leave: schedule.week.leave,
-  //   },
-  //   {
-  //     period: "Month",
-  //     worked: schedule.month.worked,
-  //     overtime: schedule.month.overtime,
-  //     leave: schedule.month.leave,
-  //   },
-  // ];
 
   return (
     <div className="p-3 bg-white">
@@ -91,11 +94,12 @@ ProfileHeaderProps) {
             <div className="flex flex-col items-center gap-4 justify-center">
               <div className="shrink-0">
                 <ImageUploader
+                  key={uploaderKey}
                   name={`Profile`}
                   type="circular"
                   defaultImage={user?.profile?.profilePicture || ""}
-                  handleGetImage={() => {}}
-                  isLoading={false}
+                  handleGetImage={handleProfilePictureUpload}
+                  isLoading={isUploading || isUpdatingProfile}
                 />
               </div>
               <div className="text-center lg:text-left">
@@ -181,105 +185,7 @@ ProfileHeaderProps) {
             </div>
           </div>
         </div>
-
-        {/* Work Schedule Stats - COMMENTED FOR LATER */}
-        {/* <WorkScheduleOverView schedule={schedule} chartData={chartData} /> */}
       </div>
     </div>
   );
 }
-
-// function WorkScheduleOverView({ schedule, chartData }) {
-//   return (
-//     <div className="flex-1 border shadow-md rounded-xl p-4 md:p-6 bg-white mt-6">
-//       <h3 className="text-base md:text-lg font-semibold mb-4 text-base-content">
-//         Work Schedule Overview
-//       </h3>
-
-//       <div className="py-2">
-//         <WorkScheduleCompactChart data={chartData} />
-//       </div>
-//     </div>
-//   );
-// }
-// function WorkScheduleOverView() {
-//   return (
-//     <div className="flex-1 border shadow-md rounded-xl p-4 md:p-6 bg-white mt-6">
-//       <h3 className="text-base md:text-lg font-semibold mb-4 text-base-content">
-//         Work Schedule Overview
-//       </h3>
-
-//       <div className="flex flex-wrap gap-3 mb-4 text-xs md:text-sm">
-//         <div className="flex items-center gap-2">
-//           <div className="w-3 h-3 bg-success rounded"></div>
-//           <span className="text-base-content/70">Worked</span>
-//         </div>
-//         <div className="flex items-center gap-2">
-//           <div className="w-3 h-3 bg-warning rounded"></div>
-//           <span className="text-base-content/70">Overtime</span>
-//         </div>
-//         <div className="flex items-center gap-2">
-//           <div className="w-3 h-3 bg-info rounded"></div>
-//           <span className="text-base-content/70">Leave</span>
-//         </div>
-//       </div>
-
-//       <div className="space-y-4 mb-4">
-//         <div className="flex justify-between items-center">
-//           <div>
-//             <p className="text-sm md:text-base font-medium text-success">
-//               Today&apos;s
-//             </p>
-//             <p className="text-xs text-base-content/60">
-//               Scheduled: {schedule.today.scheduled}h
-//             </p>
-//           </div>
-//           <div className="text-right space-y-1">
-//             <p className="text-xs text-base-content/60">
-//               Worked:{" "}
-//               <span className="font-medium">{schedule.today.worked}h</span>
-//             </p>
-//           </div>
-//         </div>
-
-//         <div className="flex justify-between items-center">
-//           <div>
-//             <p className="text-sm md:text-base font-medium text-success">
-//               This Week&apos;s
-//             </p>
-//             <p className="text-xs text-base-content/60">
-//               Scheduled: {schedule.week.scheduled}h
-//             </p>
-//           </div>
-//           <div className="text-right space-y-1">
-//             <p className="text-xs text-base-content/60">
-//               Worked:{" "}
-//               <span className="font-medium">{schedule.week.worked}h</span>
-//             </p>
-//           </div>
-//         </div>
-
-//         <div className="flex justify-between items-center">
-//           <div>
-//             <p className="text-sm md:text-base font-medium text-success">
-//               This Month&apos;s
-//             </p>
-//             <p className="text-xs text-base-content/60">
-//               Scheduled: {schedule.month.scheduled}h
-//             </p>
-//           </div>
-//           <div className="text-right space-y-1">
-//             <p className="text-xs text-base-content/60">
-//               Worked:{" "}
-//               <span className="font-medium">{schedule.month.worked}h</span>
-//             </p>
-//           </div>
-//         </div>
-//       </div>
-
-//       <div className="h-48 md:h-56">
-//         <WorkScheduleChart data={chartData} />
-//       </div>
-//     </div>
-//   );
-// }

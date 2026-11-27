@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@apollo/client/react";
-import { GET_MY_PROFILE } from "@/graphql/profile.api";
+import { useMutation, useQuery } from "@apollo/client/react";
+import { GET_MY_PROFILE, UPDATE_PROFILE } from "@/graphql/profile.api";
+import useAppStore from "@/hooks/useAppStore";
+import { uploadProfilePicture } from "@/utils/upload.utils";
+import { showToast } from "@/components/ui/CustomToast";
 import CustomLoading from "@/components/loader/CustomLoading";
 import {
   FiUser,
@@ -11,6 +14,7 @@ import {
   FiBriefcase,
   FiLink,
   FiLock,
+  FiCamera,
 } from "react-icons/fi";
 import ProfileInfoSection from "./components/ProfileInfoSection";
 import EmergencyContactSection from "./components/EmergencyContactSection";
@@ -31,6 +35,60 @@ export default function ProfilePage() {
   }>(GET_MY_PROFILE, {});
 
   const user = data?.getMyProfile?.data;
+  const token = useAppStore((state) => state.token);
+  const currentUser = useAppStore((state) => state.user);
+  const setUser = useAppStore((state) => state.setUser);
+  const [isUploadingPicture, setIsUploadingPicture] = useState(false);
+
+  const [updateProfile, { loading: isUpdatingProfile }] = useMutation(
+    UPDATE_PROFILE,
+  );
+
+  const handleProfilePictureChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !user?.id) return;
+
+    try {
+      setIsUploadingPicture(true);
+      const profilePicturePath = await uploadProfilePicture(file, token);
+
+      await updateProfile({
+        variables: {
+          updateProfileInput: {
+            userId: Number(user.id),
+            profilePicture: profilePicturePath,
+          },
+        },
+      });
+
+      if (currentUser) {
+        setUser({
+          ...currentUser,
+          profile: {
+            ...currentUser.profile,
+            profilePicture: profilePicturePath,
+          },
+        });
+      }
+
+      await refetch();
+      showToast.success(
+        "Updated!",
+        "Profile picture has been updated successfully",
+      );
+    } catch (error: any) {
+      console.error("Profile picture upload error:", error);
+      showToast.error(
+        "Upload Failed",
+        error?.message || "Failed to upload profile picture",
+      );
+    } finally {
+      setIsUploadingPicture(false);
+    }
+  };
 
   if (loading && !user) {
     return <CustomLoading />;
@@ -81,7 +139,15 @@ export default function ProfilePage() {
               transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
               className="relative"
             >
-              <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full ring-4 ring-white/30 ring-offset-4 ring-offset-transparent shadow-2xl overflow-hidden bg-white/10 backdrop-blur-sm">
+              <label className="relative block w-28 h-28 sm:w-36 sm:h-36 rounded-full ring-4 ring-white/30 ring-offset-4 ring-offset-transparent shadow-2xl overflow-hidden bg-white/10 backdrop-blur-sm cursor-pointer group">
+                <input
+                  type="file"
+                  accept="image/png, image/jpeg, image/gif, image/webp"
+                  className="hidden"
+                  onChange={handleProfilePictureChange}
+                  disabled={isUploadingPicture || isUpdatingProfile}
+                  aria-label="Upload profile picture"
+                />
                 {user?.profile?.profilePicture ? (
                   <img
                     src={user.profile.profilePicture}
@@ -93,7 +159,23 @@ export default function ProfilePage() {
                     {user?.profile?.fullName?.charAt(0).toUpperCase()}
                   </div>
                 )}
-              </div>
+                <div
+                  className={`absolute inset-0 bg-black/45 flex flex-col items-center justify-center text-white transition-opacity ${
+                    isUploadingPicture || isUpdatingProfile
+                      ? "opacity-100"
+                      : "opacity-0 group-hover:opacity-100"
+                  }`}
+                >
+                  {isUploadingPicture || isUpdatingProfile ? (
+                    <span className="loading loading-spinner loading-md" />
+                  ) : (
+                    <>
+                      <FiCamera className="w-6 h-6 mb-1" />
+                      <span className="text-xs font-medium">Change Photo</span>
+                    </>
+                  )}
+                </div>
+              </label>
             </motion.div>
 
             {/* USER INFO */}
